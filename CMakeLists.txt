@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.16)
+project(Continuum VERSION 0.1.0 LANGUAGES CXX)
+
+add_library(continuum src/Vector.cpp)
+target_include_directories(continuum PUBLIC include)
+target_compile_features(continuum PUBLIC cxx_std_20)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(vector_test tests/vector_test.cpp)
+    target_link_libraries(vector_test PRIVATE continuum)
+    add_test(NAME vector_test COMMAND vector_test)
+endif()
