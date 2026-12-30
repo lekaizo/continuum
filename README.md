@@ -2,7 +2,7 @@
 
 An early-stage C++ computational physics engine for numerical PDEs and engineering simulation.
 
-Currently, the only implemented component is a dynamically sized real-valued vector class, intended as a small educational foundation for numerical linear algebra.
+The current implementation provides dynamically sized real-valued vectors and dense matrices, as an educational foundation for numerical linear algebra.
 
 ## Vector
 
@@ -20,6 +20,25 @@ auto c = a + b;
 double dot = a.dot(b);
 double norm = a.norm();
 ~~~
+
+## Matrix
+
+- Rectangular and square matrices with contiguous row-major storage.
+- Zero-based element access, shape checks and dimension validation.
+- Matrix addition, subtraction, scalar multiplication and matrix products.
+- Matrix-vector multiplication, transpose, trace, Frobenius norm and identity matrices.
+
+~~~cpp
+#include "continuum/Matrix.hpp"
+
+continuum::Matrix A{{1.0, 2.0}, {3.0, 4.0}};
+continuum::Vector x{1.0, 2.0};
+auto b = A * x; // {5, 11}
+auto At = A.transpose();
+auto I = continuum::Matrix::identity(2);
+~~~
+
+Dense matrices are appropriate for small educational problems. Large FEM/FVM systems will eventually need sparse storage and dedicated solvers.
 
 ## Build and test
 
