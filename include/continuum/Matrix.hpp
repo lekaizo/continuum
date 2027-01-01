@@ -31,6 +31,10 @@ public:
 
     [[nodiscard]] Matrix transpose() const;
     [[nodiscard]] double trace() const;
+    [[nodiscard]] double determinant() const;
+    [[nodiscard]] Matrix inverse() const;
+    [[nodiscard]] std::size_t rank(double relativeTolerance = 1e-12) const;
+    [[nodiscard]] Vector diagonal() const;
     [[nodiscard]] double norm() const; // Frobenius norm
     [[nodiscard]] static Matrix identity(std::size_t size);
 
