@@ -2,7 +2,7 @@
 
 An early-stage C++ computational physics engine for numerical PDEs and engineering simulation.
 
-The current implementation provides dynamically sized real-valued vectors, dense matrices and CSR sparse matrices, as an educational foundation for numerical linear algebra.
+The current implementation provides dynamically sized real-valued vectors, dense matrices CSR sparse matrices and linear system solvers, as an educational foundation for numerical linear algebra.
 
 ## Vector
 
@@ -68,6 +68,46 @@ auto At = A.transpose();
 - The sparsity pattern is fixed after assembly; construct a new matrix to change it.
 
 This is a foundation for the sparse linear systems arising in FDM, FVM and FEM.
+
+## Linear system solvers
+
+Solve real square systems A x = b, using the dense or CSR matrix types.
+
+| Method | Matrix type | Requirements |
+| --- | --- | --- |
+| Gaussian elimination | Dense | Nonsingular; partial row pivoting |
+| Jacobi | CSR | Nonzero diagonal; convergence depends on matrix |
+| Gauss-Seidel | CSR | Nonzero diagonal; convergence depends on matrix |
+| Conjugate Gradient | CSR | Symmetric positive definite (SPD) |
+
+~~~cpp
+#include "continuum/LinearSolver.hpp"
+
+continuum::SparseMatrix A(3, 3, {
+    {0, 0, 2}, {0, 1, -1}, {1, 0, -1}, {1, 1, 2},
+    {1, 2, -1}, {2, 1, -1}, {2, 2, 2}
+});
+continuum::Vector b{0, 0, 4};
+continuum::SolverOptions options;
+options.relativeTolerance = 1e-10;
+auto result = continuum::conjugateGradient(A, b, options);
+if (result.converged()) {
+    auto x = result.solution; // approximately {1, 2, 3}
+}
+~~~
+
+Iterative methods default to a zero initial guess (or set options.initialGuess).
+They report the solution, completed iterations, true Euclidean residual norm,
+and status (Converged, MaxIterations, or Breakdown). Convergence uses
+max(absoluteTolerance, relativeTolerance * ||b||_2). CG assumes SPD;
+it reports breakdown on nonpositive curvature or non-finite arithmetic, but
+does not certify SPD. Its true residual is checked each iteration.
+Jacobi and Gauss-Seidel operate directly on CSR entries; each iteration is
+O(rows + nnz). CG also uses O(rows + nnz) work per iteration and O(rows)
+auxiliary storage. Gaussian elimination returns a Vector, uses O(n^3) work
+and O(n^2) storage, and throws on zero pivots or non-finite arithmetic.
+It does not estimate conditioning or detect all nearly singular matrices.
+All methods validate dimensions and finite inputs; invalid inputs throw.
 
 ## Build and test
 
