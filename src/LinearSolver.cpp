@@ -158,46 +158,86 @@ SolverResult gaussSeidel(const SparseMatrix& A, const Vector& b, const SolverOpt
     return stationary(A, b, options, true);
 }
 
-SolverResult conjugateGradient(const SparseMatrix& A, const Vector& b,
-                               const SolverOptions& options) {
+namespace {
+
+SolverResult solveCG(const SparseMatrix& A, const Vector& b,
+                     const Preconditioner* M, const SolverOptions& options) {
     auto [x, tolerance] = initialize(A, b, options);
+    if (M && M->size() != A.rows()) {
+        throw std::invalid_argument("Preconditioner dimension mismatch.");
+    }
     Vector r = b - A * x;
-    Vector p = r;
     double residual = norm(r);
     if (!std::isfinite(residual))
         return result(std::move(x), 0, residual, SolverStatus::Breakdown);
     if (residual <= tolerance)
         return result(std::move(x), 0, residual, SolverStatus::Converged);
-    double rr = r.dot(r);
+    if (options.maxIterations == 0)
+        return result(std::move(x), 0, residual, SolverStatus::MaxIterations);
 
-    for (std::size_t iteration = 0; iteration < options.maxIterations; ++iteration) {
-        const Vector Ap = A * p;
-        const double curvature = p.dot(Ap);
-        if (!(rr > 0.0) || !std::isfinite(rr) ||
-            !(curvature > 0.0) || !std::isfinite(curvature))
-            return result(std::move(x), iteration, residual, SolverStatus::Breakdown);
-        const double alpha = rr / curvature;
-        if (!std::isfinite(alpha))
-            return result(std::move(x), iteration, residual, SolverStatus::Breakdown);
-        x = x + p * alpha;
-        r = r - Ap * alpha;
-        // Verify convergence with the true residual, not only the recurrence.
-        const Vector trueResidual = b - A * x;
-        residual = norm(trueResidual);
-        if (!finite(x) || !std::isfinite(residual))
-            return result(std::move(x), iteration + 1, residual, SolverStatus::Breakdown);
-        if (residual <= tolerance)
-            return result(std::move(x), iteration + 1, residual, SolverStatus::Converged);
-        const double nextRR = r.dot(r);
-        if (!(nextRR > 0.0) || !std::isfinite(nextRR))
-            return result(std::move(x), iteration + 1, residual, SolverStatus::Breakdown);
-        const double beta = nextRR / rr;
-        if (!std::isfinite(beta))
-            return result(std::move(x), iteration + 1, residual, SolverStatus::Breakdown);
-        p = r + p * beta;
-        rr = nextRR;
+    const auto apply = [M](const Vector& v) {
+        Vector z = M ? M->apply(v) : v;
+        if (z.size() != v.size())
+            throw std::invalid_argument("Preconditioner returned an invalid dimension.");
+        return z;
+    };
+
+    std::size_t completed = 0;
+    try {
+        Vector z = apply(r);
+        Vector p = z;
+        double rho = r.dot(z);
+
+        for (std::size_t iteration = 0; iteration < options.maxIterations; ++iteration) {
+            if (!(rho > 0.0) || !std::isfinite(rho) || !finite(p))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+            const Vector Ap = A * p;
+            const double curvature = p.dot(Ap);
+            if (!(curvature > 0.0) || !std::isfinite(curvature))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+            const double alpha = rho / curvature;
+            if (!std::isfinite(alpha))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+
+            x = x + p * alpha;
+            r = r - Ap * alpha;
+            completed = iteration + 1;
+            // Always report and test the true (unpreconditioned) residual.
+            residual = norm(b - A * x);
+            if (!finite(x) || !std::isfinite(residual) || !finite(r))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+            if (residual <= tolerance)
+                return result(std::move(x), completed, residual, SolverStatus::Converged);
+            if (completed == options.maxIterations)
+                return result(std::move(x), completed, residual, SolverStatus::MaxIterations);
+
+            z = apply(r);
+            const double nextRho = r.dot(z);
+            if (!(nextRho > 0.0) || !std::isfinite(nextRho))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+            const double beta = nextRho / rho;
+            if (!std::isfinite(beta))
+                return result(std::move(x), completed, residual, SolverStatus::Breakdown);
+            p = z + p * beta;
+            rho = nextRho;
+        }
+    } catch (const std::overflow_error&) {
+        return result(std::move(x), completed, residual, SolverStatus::Breakdown);
     }
-    return result(std::move(x), options.maxIterations, residual, SolverStatus::MaxIterations);
+    return result(std::move(x), completed, residual, SolverStatus::MaxIterations);
+}
+
+} // namespace
+
+SolverResult conjugateGradient(const SparseMatrix& A, const Vector& b,
+                               const SolverOptions& options) {
+    return solveCG(A, b, nullptr, options);
+}
+
+SolverResult preconditionedConjugateGradient(const SparseMatrix& A, const Vector& b,
+                                              const Preconditioner& M,
+                                              const SolverOptions& options) {
+    return solveCG(A, b, &M, options);
 }
 
 } // namespace continuum
