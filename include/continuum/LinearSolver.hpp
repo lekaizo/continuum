@@ -2,6 +2,7 @@
 
 #include "continuum/Matrix.hpp"
 #include "continuum/SparseMatrix.hpp"
+#include "continuum/Preconditioner.hpp"
 
 #include <optional>
 
@@ -40,5 +41,11 @@ struct SolverResult {
 // Requires a real symmetric positive-definite matrix (caller responsibility).
 [[nodiscard]] SolverResult conjugateGradient(const SparseMatrix& A, const Vector& b,
                                              const SolverOptions& options = {});
+
+// Requires both A and the fixed preconditioner M to be SPD.
+// The preconditioner is borrowed only for the duration of the solve.
+[[nodiscard]] SolverResult preconditionedConjugateGradient(
+    const SparseMatrix& A, const Vector& b, const Preconditioner& M,
+    const SolverOptions& options = {});
 
 } // namespace continuum
