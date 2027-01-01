@@ -79,6 +79,7 @@ Solve real square systems A x = b, using the dense or CSR matrix types.
 | Jacobi | CSR | Nonzero diagonal; convergence depends on matrix |
 | Gauss-Seidel | CSR | Nonzero diagonal; convergence depends on matrix |
 | Conjugate Gradient | CSR | Symmetric positive definite (SPD) |
+| Preconditioned Conjugate Gradient | CSR | SPD matrix and fixed SPD preconditioner |
 
 ~~~cpp
 #include "continuum/LinearSolver.hpp"
@@ -108,6 +109,37 @@ auxiliary storage. Gaussian elimination returns a Vector, uses O(n^3) work
 and O(n^2) storage, and throws on zero pivots or non-finite arithmetic.
 It does not estimate conditioning or detect all nearly singular matrices.
 All methods validate dimensions and finite inputs; invalid inputs throw.
+
+## Preconditioners
+
+The abstract Preconditioner interface provides size() and apply(r), representing
+the action z = M^{-1} r without forming a dense inverse. The
+JacobiPreconditioner owns the positive finite diagonal of a square CSR matrix;
+each application divides residual entries by that diagonal in O(n) time
+and uses O(n) auxiliary storage.
+
+~~~cpp
+#include "continuum/LinearSolver.hpp"
+
+continuum::JacobiPreconditioner M(A);
+auto result = continuum::preconditionedConjugateGradient(A, b, M, options);
+~~~
+
+PCG uses rho = r^T z and updates the search direction with the preconditioned
+residual z. It retains the same stopping criterion and reports the norm of
+the original (unpreconditioned) residual b - A*x. CG and PCG share the same
+implementation; the original CG API remains unchanged. A and M must be
+symmetric positive definite; the solver detects nonpositive curvature and
+nonpositive r^T z but does not certify these properties. The preconditioner
+must remain fixed throughout a solve and be rebuilt if its matrix diagonal
+changes.
+
+Jacobi is not guaranteed to accelerate every problem (a constant diagonal
+only rescales the system). The regression tests compare CG and PCG on a
+scaled diagonal SPD system, where Jacobi makes the preconditioned operator
+the identity and PCG converges in one iteration. They also cover a coupled
+SPD system, an identity preconditioner, invalid diagonals, dimension errors,
+initial guesses, iteration limits and numerical breakdown.
 
 ## Build and test
 

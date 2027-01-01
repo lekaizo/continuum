@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(Continuum VERSION 0.1.0 LANGUAGES CXX)
 
-add_library(continuum src/Vector.cpp src/Matrix.cpp src/SparseMatrix.cpp src/LinearSolver.cpp)
+add_library(continuum src/Vector.cpp src/Matrix.cpp src/SparseMatrix.cpp src/LinearSolver.cpp src/Preconditioner.cpp)
 target_include_directories(continuum PUBLIC include)
 target_compile_features(continuum PUBLIC cxx_std_20)
 
@@ -21,4 +21,7 @@ if(BUILD_TESTING)
     add_executable(linear_solver_test tests/linear_solver_test.cpp)
     target_link_libraries(linear_solver_test PRIVATE continuum)
     add_test(NAME linear_solver_test COMMAND linear_solver_test)
+    add_executable(preconditioner_test tests/preconditioner_test.cpp)
+    target_link_libraries(preconditioner_test PRIVATE continuum)
+    add_test(NAME preconditioner_test COMMAND preconditioner_test)
 endif()
