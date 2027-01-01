@@ -29,3 +29,5 @@ run_case(system "4\n1\n2\n2 1\n1 3\n4 7\n1\n0\n0\n"
     "Solution x = [1, 2]" "Residual norm")
 run_case(singular "2\n2\n2\n1 2\n2 4\n1\n2\n3\n\n0\n0\n"
     "Determinant = 0" "Error: Singular matrix" "Numerical rank = 1")
+run_case(eigen "6\n3\n4 0 2\n0 4 0\n0 0 1\n1\n3\n2\n5\n6\n7\n8\n9\n0\n0\n"
+    "Eigenvalues (with multiplicity)" "Coefficients (descending): [1, -9, 24, -16]" "Geometric multiplicity (numerical): 2" "Numerically diagonalizable over C: yes" "P (eigenvectors in columns)" "Relative reconstruction residual")
