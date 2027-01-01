@@ -1,4 +1,5 @@
 #include "continuum/LinearSolver.hpp"
+#include "continuum/EigenAnalysis.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -200,6 +201,8 @@ void vectors() {
     }
 }
 
+void eigenMenu(const Matrix& A);
+
 void matrices() {
     auto rows = integer("Number of rows: ", 1, denseLimit);
     auto cols = integer("Number of columns: ", 1, denseLimit);
@@ -212,8 +215,9 @@ void matrices() {
                   << "7 Add           8 Subtract       9 Matrix product\n"
                   << "10 Matrix-vector product   11 Scalar multiply\n"
                   << "12 Diagonal    13 Identity matrix    14 Enter new matrix\n"
+                  << "15 Eigenvalue analysis\n"
                   << "0 Main menu\n";
-        const auto choice = integer("Choose: ", 0, 14);
+        const auto choice = integer("Choose: ", 0, 15);
         if (choice == 0) return;
         try {
             switch (choice) {
@@ -231,6 +235,7 @@ void matrices() {
                 case 12: show(A.diagonal(), "Diagonal"); break;
                 case 13: show(Matrix::identity(integer("Identity dimension: ", 1, denseLimit)), "Identity"); break;
                 case 14: { const auto r = integer("Number of rows: ", 1, denseLimit); const auto c = integer("Number of columns: ", 1, denseLimit); A = readMatrix(r, c, "A"); rows = r; cols = c; break; }
+                case 15: eigenMenu(A); break;
             }
         } catch (const std::exception& e) { std::cout << "Error: " << e.what() << "\n"; }
     }
@@ -343,6 +348,129 @@ void systems() {
     }
 }
 
+std::string complexText(Complex z) {
+    std::ostringstream out;
+    out << std::setprecision(10);
+    if (z.imag()==0) out << z.real();
+    else if(z.real()==0) out << z.imag() << "i";
+    else out << z.real() << (z.imag()<0?" - ":" + ") << std::abs(z.imag()) << "i";
+    return out.str();
+}
+
+void showComplex(const ComplexVector& v, const std::string& name) {
+    std::cout << name << " = [";
+    for(std::size_t i=0;i<v.size();++i) std::cout << (i?", ":"") << complexText(v[i]);
+    std::cout << "]\n";
+}
+
+void showComplexMatrix(const ComplexMatrix& A,const std::string& name) {
+    std::cout << name << " (" << A.size() << " x " << A.front().size() << "):\n";
+    for(const auto& row:A) {
+        std::cout << "[";
+        for(std::size_t j=0;j<row.size();++j) std::cout << (j?"  ":"") << complexText(row[j]);
+        std::cout << "]\n";
+    }
+}
+
+void showSpaces(const EigenAnalysis& result,bool vectors) {
+    for(const auto& space:result.spaces) {
+        std::cout << "lambda = " << complexText(space.eigenvalue)
+                  << " | Algebraic multiplicity: " << space.algebraicMultiplicity
+                  << " | Geometric multiplicity (numerical): " << space.basis.size() << "\n";
+        if(vectors) {
+            for(std::size_t i=0;i<space.basis.size();++i) {
+                showComplex(space.basis[i],"Basis vector "+std::to_string(i+1));
+                std::cout << "Relative eigenvector residual = " << space.relativeResiduals[i] << "\n";
+            }
+            if(space.basis.empty()) std::cout << "No verified basis found at this tolerance.\n";
+        }
+    }
+}
+
+void eigenMenu(const Matrix& A) {
+    if (A.rows()!=A.cols() || A.rows()>30)
+        throw std::invalid_argument("Eigenanalysis requires a square matrix of size 1..30.");
+    double tolerance=1e-7;
+    std::optional<EigenAnalysis> cached;
+    auto analysis=[&]() -> const EigenAnalysis& {
+        if(!cached) cached=analyzeEigen(A,tolerance);
+        return *cached;
+    };
+    while(true) {
+        std::cout << "\n--- EIGENVALUE ANALYSIS ---\n";
+        show(A,"A");
+        std::cout << "Numerical results; multiplicities and diagonalizability depend on tolerance.\n"
+                  << "1 Eigenvalues        2 Eigenvectors / bases\n"
+                  << "3 Characteristic polynomial det(lambda*I-A)\n"
+                  << "4 Eigenspaces and multiplicities   5 Diagonalizability (over C)\n"
+                  << "6 Change-of-basis matrix P      7 Diagonal matrix D\n"
+                  << "8 Inverse P                     9 Verify AP=PD and A=PDP^-1\n"
+                  << "10 Eigenspace for a supplied eigenvalue   11 Set tolerance\n"
+                  << "0 Back\n";
+        const auto choice=integer("Choose: ",0,11);
+        if(!choice) return;
+        try {
+            if(choice==1) { showComplex(eigenvalues(A),"Eigenvalues (with multiplicity)"); continue; }
+            if(choice==3) {
+                auto c=characteristicPolynomial(A);
+                std::cout << "P(lambda) = ";
+                bool first=true;
+                for(std::size_t i=0;i<c.size();++i) {
+                    if(c[i]==0) continue;
+                    if(!first) std::cout << (c[i]<0?" - ":" + ");
+                    else if(c[i]<0) std::cout << "-";
+                    first=false;
+                    std::cout << std::abs(c[i]);
+                    const auto power=c.size()-1-i;
+                    if(power) std::cout << "*lambda";
+                    if(power>1) std::cout << "^" << power;
+                }
+                std::cout << "\nCoefficients (descending): [";
+                for(std::size_t i=0;i<c.size();++i) std::cout << (i?", ":"") << c[i];
+                std::cout << "]\n";
+                continue;
+            }
+            if(choice==10) {
+                const double re=scalar("Real part of lambda: ");
+                const double im=scalar("Imaginary part [0]: ",false,true,0);
+                const auto basis=eigenspace(A,Complex{re,im},tolerance);
+                std::cout << "Numerical eigenspace dimension: " << basis.size() << "\n";
+                for(std::size_t i=0;i<basis.size();++i)
+                    showComplex(basis[i],"Basis vector "+std::to_string(i+1));
+                continue;
+            }
+            if(choice==11) {
+                const double t=scalar("Relative tolerance (0 < t < 1): ",true);
+                if(t<=0||t>=1) throw std::invalid_argument("Tolerance must be between 0 and 1.");
+                tolerance=t; cached.reset(); continue;
+            }
+            const auto& R=analysis();
+            if(choice==2 || choice==4) { showSpaces(R,choice==2); continue; }
+            if(choice==5) {
+                showSpaces(R,false);
+                if(R.diagonalizable) {
+                    const bool allReal=std::all_of(R.spaces.begin(),R.spaces.end(),[](const EigenSpace& e){return e.eigenvalue.imag()==0;});
+                    std::cout << "Numerically diagonalizable over C: yes\n"
+                              << "Numerically diagonalizable over R: " << (allReal?"yes":"no (complex eigenvalues)") << "\n";
+                } else std::cout << "Numerical diagonalization not established (insufficient or ill-conditioned eigenbasis).\n";
+                continue;
+            }
+            if(!R.diagonalizable) {
+                std::cout << "Cannot form a verified diagonalization at this tolerance.\n";
+                continue;
+            }
+            if(choice==6) showComplexMatrix(R.P,"P (eigenvectors in columns)");
+            if(choice==7) showComplexMatrix(R.D,"D");
+            if(choice==8) showComplexMatrix(R.inverseP,"P inverse");
+            if(choice==9) {
+                std::cout << "Relative AP-PD residual = " << R.relativeResidual << "\n"
+                          << "Relative reconstruction residual A-PDP^-1 = " << R.reconstructionResidual << "\n"
+                          << "Frobenius condition estimate of P = " << R.conditionEstimate << "\n";
+            }
+        } catch(const std::exception& e) { std::cout << "Error: " << e.what() << "\n"; }
+    }
+}
+
 void example() {
     std::cout << "Example: 1D Poisson equation, three interior nodes.\n"
               << "The expected solution is [1, 2, 3]. Choose any solver and compare.\n";
@@ -363,14 +491,15 @@ int main() {
             try {
                 std::cout << "\nMAIN MENU\n"
                           << "1 Vectors\n2 Dense matrices\n3 Sparse matrices (CSR)\n"
-                          << "4 Linear systems A*x = b\n5 Ready-made Poisson example\n0 Exit\n";
-                switch (integer("Choose: ", 0, 5)) {
+                          << "4 Linear systems A*x = b\n5 Ready-made Poisson example\n6 Eigenvalue analysis\n0 Exit\n";
+                switch (integer("Choose: ", 0, 6)) {
                     case 0: std::cout << "Goodbye!\n"; return 0;
                     case 1: vectors(); break;
                     case 2: matrices(); break;
                     case 3: sparseMatrices(); break;
                     case 4: systems(); break;
                     case 5: example(); break;
+                    case 6: { const auto n=integer("Square matrix dimension: ",1,30); eigenMenu(readMatrix(n,n,"A")); break; }
                 }
             } catch (const Back&) { std::cout << "Returned to main menu.\n"; }
             catch (const std::exception& e) { std::cout << "Error: " << e.what() << "\n"; }
