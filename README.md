@@ -169,6 +169,7 @@ MAIN MENU
 3 Sparse matrices (CSR)
 4 Linear systems A*x = b
 5 Ready-made Poisson example
+6 Eigenvalue analysis
 0 Exit
 ~~~
 
@@ -185,13 +186,14 @@ operand until you explicitly enter a new one or return to the main menu.
 | Sparse matrices | Triplet assembly, matrix-vector multiplication, diagonal, transpose, density, raw CSR arrays |
 | Linear systems | Gaussian elimination (dense), Jacobi, Gauss-Seidel, CG and PCG, with custom tolerances and initial guess |
 | Poisson example | Ready-to-solve three-node tridiagonal example; compare solvers without typing a matrix |
+| Eigenvalue analysis | Real/complex eigenvalues, characteristic polynomial, eigenspace bases and multiplicities, numerical diagonalization, P, D, inverse P and residuals |
 
 The determinant and inverse use partial pivoting; numerical rank uses
 elimination with a relative pivot tolerance (default 1e-12), not an SVD.
 Results use double precision; nearly singular or poorly conditioned matrices
 can yield inaccurate determinants or inverses. The inverse menu also reports
 the Frobenius residual of A times its inverse minus the identity. CG/PCG
-require SPD matrices. General eigenvalue computations and symbolic mathematics
+require SPD matrices. Symbolic mathematics
 are not part of this release. The CLI limits dense dimensions to 100 and sparse
 dimensions/vector sizes to 10,000; sparse displays and long vectors are
 abbreviated for terminal readability. The library itself is not subject to
@@ -199,6 +201,48 @@ these CLI limits.
 
 The CTest suite includes scripted interactive sessions for vector, dense and
 sparse matrix menus, system solving, invalid input, and cancellation.
+
+## Eigenvalue analysis
+
+From the CLI, select **6 Eigenvalue analysis** (or option 15 from an existing
+dense matrix). Enter a real square matrix of order 1 to 30. The submenu includes:
+
+- Eigenvalues (including complex conjugate pairs) and eigenvector bases.
+- Characteristic polynomial det(lambda*I - A), coefficient order descending.
+- Numerical algebraic multiplicities (clusters) and geometric multiplicities.
+- Numerical diagonalizability over the real and complex fields.
+- Change-of-basis matrix P (eigenvectors in columns), diagonal D, and inverse P.
+- Relative residuals for AP - PD and A - P*D*P^-1, and a Frobenius condition estimate.
+- Eigenspace for a supplied real or complex lambda, with adjustable numerical tolerance.
+
+~~~cpp
+#include "continuum/EigenAnalysis.hpp"
+
+continuum::Matrix A{{4,0,2},{0,4,0},{0,0,1}};
+auto coefficients = continuum::characteristicPolynomial(A);
+auto analysis = continuum::analyzeEigen(A);
+if (analysis.diagonalizable) {
+    auto P = analysis.P;
+    auto D = analysis.D;
+    auto Pinv = analysis.inverseP;
+}
+~~~
+
+The implementation uses scaled complex shifted QR iteration with Householder
+Hessenberg reduction, Faddeev-LeVerrier polynomial coefficients, and pivoted
+complex row reduction for eigenspaces. Independent candidate eigenvectors
+are assembled in P; a numerically acceptable inverse and reconstruction
+residual are required before a diagonalization is returned. The default
+relative clustering and pivot tolerance is 1e-7, configurable in the CLI.
+
+This is numerical, not symbolic: nearly repeated eigenvalues may be clustered,
+defective and highly nonnormal matrices can give uncertain results, and
+characteristic polynomial coefficients may be ill-conditioned or exceed the
+floating-point range. Failure to construct a reliable eigenbasis is not
+a proof of non-diagonalizability. Eigenvectors may differ by nonzero scalar
+factors from textbook solutions. The characteristic polynomial uses the
+det(lambda*I - A) convention; det(A - lambda*I) differs by (-1)^n.
+No new external dependencies are required.
 
 ## Build and test
 

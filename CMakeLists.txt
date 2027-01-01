@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(Continuum VERSION 0.1.0 LANGUAGES CXX)
 
-add_library(continuum src/Vector.cpp src/Matrix.cpp src/SparseMatrix.cpp src/LinearSolver.cpp src/Preconditioner.cpp)
+add_library(continuum src/Vector.cpp src/Matrix.cpp src/SparseMatrix.cpp src/LinearSolver.cpp src/Preconditioner.cpp src/EigenAnalysis.cpp)
 target_include_directories(continuum PUBLIC include)
 target_compile_features(continuum PUBLIC cxx_std_20)
 
@@ -27,6 +27,9 @@ if(BUILD_TESTING)
     add_executable(preconditioner_test tests/preconditioner_test.cpp)
     target_link_libraries(preconditioner_test PRIVATE continuum)
     add_test(NAME preconditioner_test COMMAND preconditioner_test)
+    add_executable(eigen_test tests/eigen_test.cpp)
+    target_link_libraries(eigen_test PRIVATE continuum)
+    add_test(NAME eigen_test COMMAND eigen_test)
     add_test(NAME cli_smoke_test COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:continuum_cli>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.cmake")
