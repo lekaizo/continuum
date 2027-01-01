@@ -59,6 +59,26 @@ int main() {
     require(Matrix{{1, 2}, {3, 4}}.trace() == 5.0);
     require(std::abs(Matrix{{3, 4}}.norm() - 5.0) < 1e-12);
 
+    const Matrix pivot{{0, 2}, {3, 4}};
+    require(pivot.determinant() == -6.0);
+    requireEqual(pivot * pivot.inverse(), Matrix::identity(2));
+    requireEqual(Matrix{{4, 7}, {2, 6}}.inverse(), Matrix{{0.6, -0.7}, {-0.2, 0.4}});
+    const Matrix singular{{1, 2}, {2, 4}};
+    require(singular.determinant() == 0.0 && singular.rank() == 1);
+    requireThrows<std::runtime_error>([&] { (void)singular.inverse(); });
+    require(A.rank() == 2 && A.transpose().rank() == 2);
+    require(Matrix{{0, 0, 1}, {0, 0, 2}}.rank() == 1);
+    require(Matrix(2, 3).rank() == 0);
+    require(Matrix{{1e-100, 0}, {0, 2e-100}}.rank() == 2);
+    require(std::abs(Matrix{{1e200, 0, 0}, {0, 1e200, 0}, {0, 0, 1e-200}}.determinant() / 1e200 - 1.0) < 1e-12);
+    require(Matrix(0, 0).determinant() == 1.0);
+    require(Matrix(0, 0).inverse().rows() == 0);
+    const auto diagonal = A.diagonal();
+    require(diagonal.size() == 2 && diagonal[0] == 1 && diagonal[1] == 5);
+    requireThrows<std::invalid_argument>([&] { (void)A.determinant(); });
+    requireThrows<std::invalid_argument>([&] { (void)A.inverse(); });
+    requireThrows<std::invalid_argument>([&] { (void)A.rank(-1); });
+
     Matrix copy = A;
     copy(0, 0) = 10.0;
     require(A(0, 0) == 1.0 && copy(0, 0) == 10.0);
