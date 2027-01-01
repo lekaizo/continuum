@@ -141,6 +141,65 @@ the identity and PCG converges in one iteration. They also cover a coupled
 SPD system, an identity preconditioner, invalid diagonals, dimension errors,
 initial guesses, iteration limits and numerical breakdown.
 
+## Interactive terminal application
+
+Continuum also includes the standalone executable continuum_cli. No IDE is
+required. Build with CMake and launch the executable.
+
+Windows with MSYS2 UCRT64 (GCC, CMake, Ninja):
+
+~~~sh
+pacman -S --needed git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+git clone https://github.com/lekaizo/continuum.git
+cd continuum
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/continuum_cli.exe
+~~~
+
+On Linux or macOS, build with CMake and run ./build/continuum_cli (no .exe suffix).
+The reusable continuum library remains available separately.
+
+~~~text
+CONTINUUM | Numerical Computing CLI
+MAIN MENU
+1 Vectors
+2 Dense matrices
+3 Sparse matrices (CSR)
+4 Linear systems A*x = b
+5 Ready-made Poisson example
+0 Exit
+~~~
+
+Enter numbers separated by spaces; matrices are entered one row at a time.
+Sparse triplets use human-friendly 1-based indices, while the displayed raw
+CSR arrays use 0-based indices. Type back at any prompt to return to the main
+menu; choose 0 to exit from the main menu. Each submenu retains the current
+operand until you explicitly enter a new one or return to the main menu.
+
+| Menu | Operations |
+| --- | --- |
+| Vectors | Addition, subtraction, scalar multiplication, dot and cross products, norm, normalization, angle, distance |
+| Dense matrices | Determinant, inverse, numerical rank, transpose, trace, Frobenius norm, addition, subtraction, matrix and vector products, scalar multiplication, diagonal, identity |
+| Sparse matrices | Triplet assembly, matrix-vector multiplication, diagonal, transpose, density, raw CSR arrays |
+| Linear systems | Gaussian elimination (dense), Jacobi, Gauss-Seidel, CG and PCG, with custom tolerances and initial guess |
+| Poisson example | Ready-to-solve three-node tridiagonal example; compare solvers without typing a matrix |
+
+The determinant and inverse use partial pivoting; numerical rank uses
+elimination with a relative pivot tolerance (default 1e-12), not an SVD.
+Results use double precision; nearly singular or poorly conditioned matrices
+can yield inaccurate determinants or inverses. The inverse menu also reports
+the Frobenius residual of A times its inverse minus the identity. CG/PCG
+require SPD matrices. General eigenvalue computations and symbolic mathematics
+are not part of this release. The CLI limits dense dimensions to 100 and sparse
+dimensions/vector sizes to 10,000; sparse displays and long vectors are
+abbreviated for terminal readability. The library itself is not subject to
+these CLI limits.
+
+The CTest suite includes scripted interactive sessions for vector, dense and
+sparse matrix menus, system solving, invalid input, and cancellation.
+
 ## Build and test
 
 Requires CMake 3.16+ and a C++20 compiler.

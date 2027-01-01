@@ -5,6 +5,9 @@ add_library(continuum src/Vector.cpp src/Matrix.cpp src/SparseMatrix.cpp src/Lin
 target_include_directories(continuum PUBLIC include)
 target_compile_features(continuum PUBLIC cxx_std_20)
 
+add_executable(continuum_cli src/cli.cpp)
+target_link_libraries(continuum_cli PRIVATE continuum)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(vector_test tests/vector_test.cpp)
@@ -24,4 +27,7 @@ if(BUILD_TESTING)
     add_executable(preconditioner_test tests/preconditioner_test.cpp)
     target_link_libraries(preconditioner_test PRIVATE continuum)
     add_test(NAME preconditioner_test COMMAND preconditioner_test)
+    add_test(NAME cli_smoke_test COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:continuum_cli>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.cmake")
 endif()
