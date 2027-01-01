@@ -1,5 +1,6 @@
 #include "continuum/Matrix.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -177,6 +178,129 @@ Matrix Matrix::identity(std::size_t size) {
         result(i, i) = 1.0;
     }
     return result;
+}
+
+namespace {
+
+void validateFinite(const Matrix& A) {
+    for (std::size_t i = 0; i < A.rows(); ++i)
+        for (std::size_t j = 0; j < A.cols(); ++j)
+            if (!std::isfinite(A(i, j)))
+                throw std::invalid_argument("Matrix entries must be finite.");
+}
+
+double finiteValue(double x) {
+    if (!std::isfinite(x))
+        throw std::overflow_error("Non-finite matrix elimination result.");
+    return x;
+}
+
+std::size_t pivotRow(const Matrix& A, std::size_t start, std::size_t col) {
+    std::size_t pivot = start;
+    for (std::size_t i = start + 1; i < A.rows(); ++i)
+        if (std::abs(A(i, col)) > std::abs(A(pivot, col))) pivot = i;
+    return pivot;
+}
+
+void swapRows(Matrix& A, std::size_t i, std::size_t j) {
+    if (i != j)
+        for (std::size_t k = 0; k < A.cols(); ++k)
+            std::swap(A(i, k), A(j, k));
+}
+
+void eliminateBelow(Matrix& U, std::size_t row, std::size_t col) {
+    for (std::size_t i = row + 1; i < U.rows(); ++i) {
+        const double factor = U(i, col) / U(row, col);
+        U(i, col) = 0.0;
+        for (std::size_t j = col + 1; j < U.cols(); ++j)
+            U(i, j) = finiteValue(U(i, j) - factor * U(row, j));
+    }
+}
+
+} // namespace
+
+double Matrix::determinant() const {
+    if (rows_ != cols_) throw std::invalid_argument("Determinant requires a square matrix.");
+    validateFinite(*this);
+    Matrix U = *this;
+    // Accumulate the pivot product as mantissa and exponent to avoid
+    // unnecessary intermediate overflow/underflow.
+    double mantissa = 1.0;
+    long long exponent = 0;
+    for (std::size_t k = 0; k < rows_; ++k) {
+        const std::size_t pivot = pivotRow(U, k, k);
+        if (U(pivot, k) == 0.0) return 0.0;
+        if (pivot != k) {
+            swapRows(U, pivot, k);
+            mantissa = -mantissa;
+        }
+        int e = 0, correction = 0;
+        mantissa *= std::frexp(U(k, k), &e);
+        mantissa = std::frexp(mantissa, &correction);
+        exponent += static_cast<long long>(e) + correction;
+        eliminateBelow(U, k, k);
+    }
+    if (exponent > std::numeric_limits<double>::max_exponent)
+        throw std::overflow_error("Determinant exceeds floating-point range.");
+    if (exponent < std::numeric_limits<double>::min_exponent -
+                       std::numeric_limits<double>::digits)
+        return std::copysign(0.0, mantissa);
+    return finiteValue(std::ldexp(mantissa, static_cast<int>(exponent)));
+}
+
+Matrix Matrix::inverse() const {
+    if (rows_ != cols_) throw std::invalid_argument("Inverse requires a square matrix.");
+    validateFinite(*this);
+    Matrix U = *this;
+    Matrix result = identity(rows_);
+    for (std::size_t k = 0; k < rows_; ++k) {
+        const std::size_t pivot = pivotRow(U, k, k);
+        if (U(pivot, k) == 0.0) throw std::runtime_error("Singular matrix has no inverse.");
+        swapRows(U, pivot, k);
+        swapRows(result, pivot, k);
+        const double d = U(k, k);
+        for (std::size_t j = 0; j < rows_; ++j) {
+            U(k, j) = finiteValue(U(k, j) / d);
+            result(k, j) = finiteValue(result(k, j) / d);
+        }
+        for (std::size_t i = 0; i < rows_; ++i) {
+            if (i == k) continue;
+            const double factor = U(i, k);
+            if (factor == 0.0) continue;
+            for (std::size_t j = 0; j < rows_; ++j) {
+                U(i, j) = finiteValue(U(i, j) - factor * U(k, j));
+                result(i, j) = finiteValue(result(i, j) - factor * result(k, j));
+            }
+            U(i, k) = 0.0;
+        }
+    }
+    return result;
+}
+
+std::size_t Matrix::rank(double relativeTolerance) const {
+    if (!std::isfinite(relativeTolerance) || relativeTolerance < 0.0)
+        throw std::invalid_argument("Rank tolerance must be finite and nonnegative.");
+    validateFinite(*this);
+    double scale = 0.0;
+    for (double v : values_) scale = std::max(scale, std::abs(v));
+    if (scale == 0.0) return 0;
+    Matrix U = *this;
+    for (double& v : U.values_) v /= scale;
+    std::size_t count = 0;
+    for (std::size_t j = 0; j < cols_ && count < rows_; ++j) {
+        const std::size_t pivot = pivotRow(U, count, j);
+        if (std::abs(U(pivot, j)) <= relativeTolerance) continue;
+        swapRows(U, pivot, count);
+        eliminateBelow(U, count, j);
+        ++count;
+    }
+    return count;
+}
+
+Vector Matrix::diagonal() const {
+    Vector d(std::min(rows_, cols_));
+    for (std::size_t i = 0; i < d.size(); ++i) d[i] = (*this)(i, i);
+    return d;
 }
 
 } // namespace continuum
